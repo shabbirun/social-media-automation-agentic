@@ -1,0 +1,15 @@
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Generated output (HTML reports, scraped data)
+output/
+data/
+
+# OS
+.DS_Store

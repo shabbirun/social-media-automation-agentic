@@ -19,7 +19,7 @@ from timeframe import parse_timeframe
 
 ACTORS = {
     "twitter": {
-        "primary": "apidojo/tweet-scraper",
+        "primary": "gentle_cloud/twitter-tweets-scraper",
         "fallback": "quacker/twitter-scraper",
     },
     "youtube": {
@@ -47,6 +47,9 @@ def validate_startup():
         sys.exit(1)
 
 
+_TWITTER_DATE_FMT = "%a %b %d %H:%M:%S %z %Y"  # "Mon Mar 23 05:04:33 +0000 2026"
+
+
 def filter_by_cutoff(posts: list[dict], cutoff: datetime) -> list[dict]:
     """Keep only posts published on or after cutoff."""
     result = []
@@ -54,16 +57,25 @@ def filter_by_cutoff(posts: list[dict], cutoff: datetime) -> list[dict]:
         date_str = p.get("publish_date", "")
         if not date_str:
             continue
+        pub = None
+        # Try ISO 8601 first (YouTube, LinkedIn, some Twitter actors)
         try:
-            # Handle both 'Z' and '+00:00' suffixes
             date_str_clean = date_str.replace("Z", "+00:00")
             pub = datetime.fromisoformat(date_str_clean)
-            if pub.tzinfo is None:
-                pub = pub.replace(tzinfo=timezone.utc)
-            if pub >= cutoff:
-                result.append(p)
         except ValueError:
+            pass
+        # Try Twitter's classic date format: "Mon Mar 23 05:04:33 +0000 2026"
+        if pub is None:
+            try:
+                pub = datetime.strptime(date_str, _TWITTER_DATE_FMT)
+            except ValueError:
+                pass
+        if pub is None:
             continue
+        if pub.tzinfo is None:
+            pub = pub.replace(tzinfo=timezone.utc)
+        if pub >= cutoff:
+            result.append(p)
     return result
 
 
@@ -125,16 +137,22 @@ def _guess_handle(item: dict, creators: list[dict], platform: str) -> str:
     return "unknown"
 
 
-def build_actor_input(platform: str, creators: list[dict]) -> dict:
+def build_actor_input(platform: str, creators: list[dict], cutoff: datetime | None = None) -> dict:
     """Build the Apify actor input dict for a given platform."""
     urls = [c["url"] for c in creators]
     if platform == "twitter":
-        return {"startUrls": urls, "maxTweets": 20, "addUserInfo": True}
+        inp = {
+            "start_urls": [{"url": u} for u in urls],
+            "result_count": "20",
+        }
+        if cutoff:
+            inp["since_date"] = cutoff.strftime("%Y-%m-%d")
+        return inp
     if platform == "youtube":
-        return {"startUrls": urls, "maxResults": 10, "type": "channel"}
+        return {"startUrls": [{"url": u} for u in urls], "maxResults": 10}
     if platform == "linkedin":
-        return {"profileUrls": urls, "maxPosts": 10}
-    return {"startUrls": urls}
+        return {"urls": urls, "limitPerSource": 10}
+    return {"startUrls": [{"url": u} for u in urls]}
 
 
 def scrape(timeframe_str: str):
@@ -171,7 +189,7 @@ def scrape(timeframe_str: str):
             continue
 
         actor_cfg = ACTORS[platform]
-        actor_input = build_actor_input(platform, creators)
+        actor_input = build_actor_input(platform, creators, cutoff=cutoff)
 
         posts, actor_used = run_actor_with_fallback(
             client=client,

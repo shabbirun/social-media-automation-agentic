@@ -66,10 +66,42 @@ def render_html(claude_json: dict, meta: dict) -> str:
         posts_html = ""
         if posts:
             for post in posts:
+                text = _e(post.get("text", "")[:280])
+                date = _e(post.get("publish_date", "")[:10])
+                url = _e(post.get("url", ""))
+                creator = _e(post.get("creator_handle", ""))
+                likes = post.get("likes", 0)
+                comments = post.get("comments", 0)
+                views = post.get("views", 0)
+                retweets = post.get("retweets", 0)
+                shares = post.get("shares", 0)
+
+                stat_parts = []
+                if views:   stat_parts.append(f'👁 {views:,}')
+                if likes:   stat_parts.append(f'♥ {likes:,}')
+                if retweets: stat_parts.append(f'🔁 {retweets:,}')
+                if comments: stat_parts.append(f'💬 {comments:,}')
+                if shares:  stat_parts.append(f'↗ {shares:,}')
+                stats = "  ".join(stat_parts)
+
+                link_html = (f'<a href="{url}" target="_blank" style="color:#7c6af7;'
+                             f'font-size:0.78rem;font-family:monospace;text-decoration:none;">↗ view post</a>'
+                             if url else "")
+
                 posts_html += (
                     f'<div style="background:#1e1e1e;border:1px solid #2a2a2a;border-radius:8px;'
-                    f'padding:14px;margin-top:10px;font-size:0.88rem;color:#e8e8e8;">'
-                    f'{_e(str(post))}</div>'
+                    f'padding:14px;margin-top:10px;">'
+                    f'<div style="display:flex;justify-content:space-between;align-items:center;'
+                    f'margin-bottom:8px;flex-wrap:wrap;gap:6px;">'
+                    f'<span style="font-family:monospace;font-size:0.75rem;color:#7c6af7;">@{creator}</span>'
+                    f'<span style="font-family:monospace;font-size:0.75rem;color:#555;">{date}</span>'
+                    f'</div>'
+                    f'<p style="color:#e8e8e8;font-size:0.88rem;line-height:1.55;margin:0 0 10px 0;">{text}</p>'
+                    f'<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">'
+                    f'<span style="font-size:0.78rem;color:#888;">{stats}</span>'
+                    f'{link_html}'
+                    f'</div>'
+                    f'</div>'
                 )
         else:
             posts_html = '<p style="color:#888;font-size:0.85rem;margin-top:8px;">No top posts available.</p>'
